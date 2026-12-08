@@ -4,7 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Post;
-
+use App\Models\PostView;
+use Illuminate\Http\Request;
 class NewsController extends Controller
 {
     /**
@@ -34,28 +35,73 @@ class NewsController extends Controller
         return view('front.home', compact('sliderPosts', 'trendingPosts', 'latestPosts', 'categories'));
     }
 
+/**
+ * Pencarian berita berdasarkan judul, ringkasan,
+ * isi berita, dan kategori.
+ */
+public function search(Request $request)
+{
+    $validated = $request->validate([
+        'q' => ['required', 'string', 'min:2', 'max:100'],
+    ]);
+
+    $keyword = trim($validated['q']);
+
+    $posts = Post::published()
+        ->with(['category', 'user'])
+        ->where(function ($query) use ($keyword) {
+
+            // Pencarian berdasarkan informasi berita
+            $query->where('title', 'like', "%{$keyword}%")
+                ->orWhere('excerpt', 'like', "%{$keyword}%")
+                ->orWhere('body', 'like', "%{$keyword}%")
+
+                // Pencarian berdasarkan nama kategori
+                ->orWhereHas('category', function ($categoryQuery) use ($keyword) {
+                    $categoryQuery->where('name', 'like', "%{$keyword}%")
+                        ->orWhere('slug', 'like', "%{$keyword}%");
+                });
+
+        })
+        ->latest('published_at')
+        ->paginate(9)
+        ->withQueryString();
+
+    return view('front.search', compact('posts', 'keyword'));
+}
     /**
      * Halaman detail berita.
      */
     public function show(Post $post)
-    {
-        // Berita draft tidak boleh dibuka pengunjung
-        abort_unless($post->is_published, 404);
+{
+    // Berita draft tidak boleh dibuka pengunjung
+    abort_unless($post->is_published, 404);
 
-        $post->load(['category', 'user']);
+    // Catat kunjungan maksimal satu kali per sesi per berita per hari
+    PostView::firstOrCreate([
+        'post_id' => $post->id,
+        'session_id' => session()->getId(),
+        'viewed_on' => now()->toDateString(),
+    ]);
 
-        // Berita lain dari kategori yang sama
-        $relatedPosts = Post::published()
-            ->where('category_id', $post->category_id)
-            ->where('id', '!=', $post->id)
-            ->latest('published_at')
-            ->take(3)
-            ->get();
+    $post->load(['category', 'user']);
 
-        $latestPosts = Post::published()->where('id', '!=', $post->id)->latest('published_at')->take(5)->get();
+    // Berita lain dari kategori yang sama
+    $relatedPosts = Post::published()
+        ->where('category_id', $post->category_id)
+        ->where('id', '!=', $post->id)
+        ->latest('published_at')
+        ->take(3)
+        ->get();
 
-        return view('front.show', compact('post', 'relatedPosts', 'latestPosts'));
-    }
+    $latestPosts = Post::published()
+        ->where('id', '!=', $post->id)
+        ->latest('published_at')
+        ->take(5)
+        ->get();
+
+    return view('front.show', compact('post', 'relatedPosts', 'latestPosts'));
+}
 
     /**
      * Halaman daftar berita per kategori.

@@ -5,11 +5,14 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Post extends Model
 {
-    // Kolom yang boleh diisi lewat create() / update()
-    // user_id SENGAJA tidak dicantumkan: diisi otomatis lewat relasi user
+    /**
+     * Kolom yang boleh diisi melalui create() atau update().
+     * user_id diisi melalui relasi user.
+     */
     protected $fillable = [
         'category_id',
         'title',
@@ -22,7 +25,9 @@ class Post extends Model
         'published_at',
     ];
 
-    // Ubah tipe data kolom secara otomatis
+    /**
+     * Konversi tipe data kolom secara otomatis.
+     */
     protected function casts(): array
     {
         return [
@@ -33,7 +38,7 @@ class Post extends Model
     }
 
     /**
-     * Relasi: setiap berita MILIK SATU kategori.
+     * Relasi: berita memiliki satu kategori.
      */
     public function category(): BelongsTo
     {
@@ -41,7 +46,7 @@ class Post extends Model
     }
 
     /**
-     * Relasi: setiap berita DITULIS OLEH SATU user.
+     * Relasi: berita ditulis oleh satu user.
      */
     public function user(): BelongsTo
     {
@@ -49,8 +54,7 @@ class Post extends Model
     }
 
     /**
-     * Scope: hanya berita yang sudah terbit.
-     * Cara pakai: Post::published()->get()
+     * Scope: mengambil berita yang sudah diterbitkan.
      */
     public function scopePublished(Builder $query): void
     {
@@ -58,10 +62,20 @@ class Post extends Model
     }
 
     /**
-     * Accessor: alamat gambar lengkap. Cara pakai: $post->image_url
+     * Accessor: menghasilkan URL gambar berita.
      */
     public function getImageUrlAttribute(): ?string
     {
-        return $this->image ? asset('storage/' . $this->image) : null;
+        return $this->image
+            ? asset('storage/' . $this->image)
+            : null;
+    }
+
+    /**
+     * Relasi: satu berita memiliki banyak catatan kunjungan.
+     */
+    public function views(): HasMany
+    {
+        return $this->hasMany(PostView::class);
     }
 }
